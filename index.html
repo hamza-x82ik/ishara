@@ -77,7 +77,28 @@
       </div>
 
     </aside>
-  </main>
+    </main>
+
+  <!-- ===== TEXT / SPEECH → SIGN ===== -->
+  <section class="card to-sign">
+    <h2>Text / Speech → Sign</h2>
+    <div class="btn-row">
+      <input id="textInput" class="text-input" type="text"
+             placeholder="Type here... e.g. I need water  /  مجھے پانی چاہیے">
+      <button id="showSignBtn" class="btn">✋ Show signs</button>
+      <button id="micBtn" class="btn btn-grey">🎤 Speak</button>
+      <select id="micLang" class="select">
+        <option value="ur-PK">اردو (ur-PK)</option>
+        <option value="en-US">English (en-US)</option>
+      </select>
+    </div>
+    <p id="matchInfo" class="muted">Matching uses a simple keyword list (not AI).</p>
+
+    <div class="sign-player">
+      <canvas id="signCanvas" width="400" height="400"></canvas>
+      <div id="signWord" class="sign-word">-</div>
+    </div>
+  </section>
 
   <script type="module" src="app.js"></script>
 </body>
