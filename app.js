@@ -1,5 +1,6 @@
 // MediaPipe Tasks Vision (Apache-2.0) loaded from CDN
 import { HandLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+
 // =====================================================
 // Ishara - app.js
 // =====================================================
@@ -25,7 +26,6 @@ const SIGNS = [
 ];
 
 // ----- 2. GET PAGE ELEMENTS -----
-// ----- 2. GET PAGE ELEMENTS -----
 const video        = document.getElementById("video");
 const overlay      = document.getElementById("overlay");
 const ctx          = overlay.getContext("2d");
@@ -39,7 +39,7 @@ const importBtn    = document.getElementById("importBtn");
 const importFile   = document.getElementById("importFile");
 const clearDataBtn = document.getElementById("clearDataBtn");
 
-// ----- 3. SHOW THE SIGN LIST (with sample count + Record button) -----
+// ----- 3. SHOW THE SIGN LIST (count + Record + delete) -----
 function renderSignList() {
   signList.innerHTML = "";                 // clear old list
   for (const sign of SIGNS) {
@@ -51,15 +51,24 @@ function renderSignList() {
     li.innerHTML = `
       <span>${sign.emoji} ${sign.en} <span class="urdu">${sign.ur}</span></span>
       <span class="count ${doneClass}">${count}</span>
-      <button class="btn-small">Record</button>`;
+      <button class="btn-small rec">Record</button>
+      <button class="btn-small del">✕</button>`;
 
-    // When this sign's Record button is clicked, start recording it
-    li.querySelector("button").addEventListener("click", () => startRecording(sign.en));
+    // Record = add 30 more samples for this sign
+    li.querySelector(".rec").addEventListener("click", () => startRecording(sign.en));
+
+    // ✕ = delete only this sign's samples
+    li.querySelector(".del").addEventListener("click", () => {
+      delete samples[sign.en];
+      saveSamples();
+      renderSignList();
+      recordStatus.textContent = `Deleted ${sign.en} samples`;
+    });
+
     signList.appendChild(li);
   }
 }
 
-// ----- 4. START THE WEBCAM -----
 // ----- 4. START THE WEBCAM -----
 async function startCamera() {
   try {
@@ -87,7 +96,7 @@ async function startCamera() {
 
 // ----- 5. HAND TRACKING (MediaPipe) -----
 let handLandmarker = null;     // the MediaPipe model
-let latestLandmarks = null;    // 21 points of the current hand (used in Phase 3)
+let latestLandmarks = null;    // 21 points of the current hand
 let lastVideoTime = -1;        // so we don't process the same frame twice
 
 // Load the hand model. Try the GPU first; if that fails, use the CPU.
@@ -150,7 +159,7 @@ function drawHand(points) {
   }
 }
 
-// Runs every frame: find the hand, then draw it
+// ----- 6. MAIN LOOP -----
 // Runs every frame: find the hand, draw it, record / recognise
 function predictLoop() {
   // Only run when the video has a new frame ready
@@ -204,6 +213,7 @@ const STORAGE_KEY = "ishara_samples";
 let samples = {};          // e.g. { "Hello": [ [63 numbers], [63 numbers], ... ] }
 let recordingSign = null;  // which sign we are recording right now (or null)
 let lastRecordTime = 0;
+let recordTarget = 0;      // stop recording when we reach this many samples
 
 function saveSamples() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(samples));
@@ -228,13 +238,14 @@ async function loadSamples() {
   }
 }
 
-// Called when a Record button is clicked
+// Called when a Record button is clicked: ADDS 30 more samples
 function startRecording(signName) {
-  if (recordingSign) return;                  // already recording, ignore
+  if (recordingSign) return;                         // already recording, ignore
+  if (!samples[signName]) samples[signName] = [];    // first time: make an empty list
+  recordTarget = samples[signName].length + SAMPLES_PER_SIGN;
   recordStatus.textContent = `Get ready: ${signName}...`;
   // Wait 1 second so you can get your hand in position
   setTimeout(() => {
-    samples[signName] = [];                   // start fresh for this sign
     recordingSign = signName;
   }, 1000);
 }
@@ -249,10 +260,10 @@ function handleRecording(points) {
 
   samples[recordingSign].push(normaliseLandmarks(points));
   const n = samples[recordingSign].length;
-  recordStatus.textContent = `Recording ${recordingSign}: ${n}/${SAMPLES_PER_SIGN}`;
+  recordStatus.textContent = `Recording ${recordingSign}: ${n}/${recordTarget}`;
 
-  if (n >= SAMPLES_PER_SIGN) {
-    recordStatus.textContent = `Saved ${recordingSign} ✔`;
+  if (n >= recordTarget) {
+    recordStatus.textContent = `Saved ${recordingSign} ✔ (${n} samples)`;
     recordingSign = null;
     saveSamples();
     renderSignList();                         // update the counts
@@ -261,7 +272,7 @@ function handleRecording(points) {
 
 // ----- 9. k-NN RECOGNITION -----
 const K = 5;               // look at the 5 closest samples
-const MAX_DISTANCE = 2.0;  // if even the closest sample is further than this → unknown (tune this!)
+const MAX_DISTANCE = 1.2;  // closest sample further than this → "?" unknown (tune this!)
 let currentSign = null;    // used in Phase 4
 let currentConfidence = 0; // used in Phase 4
 
@@ -390,9 +401,9 @@ clearDataBtn.addEventListener("click", () => {
   recordStatus.textContent = "All samples deleted";
 });
 
-// ----- 6. RUN ON PAGE LOAD -----
+// ----- 11. RUN ON PAGE LOAD -----
 async function main() {
-  await loadSamples();     // NEW: load saved samples first
+  await loadSamples();     // load saved samples first
   renderSignList();
   await startCamera();
   try {
