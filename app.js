@@ -25,19 +25,36 @@ const SIGNS = [
 ];
 
 // ----- 2. GET PAGE ELEMENTS -----
-const video     = document.getElementById("video");
-const overlay   = document.getElementById("overlay");
-const ctx       = overlay.getContext("2d");   // used for drawing in Phase 2
-const camStatus = document.getElementById("camStatus");
-const signList  = document.getElementById("signList");
+// ----- 2. GET PAGE ELEMENTS -----
+const video        = document.getElementById("video");
+const overlay      = document.getElementById("overlay");
+const ctx          = overlay.getContext("2d");
+const camStatus    = document.getElementById("camStatus");
+const signList     = document.getElementById("signList");
+const predictionEl = document.getElementById("prediction");
+const confidenceEl = document.getElementById("confidence");
+const recordStatus = document.getElementById("recordStatus");
+const exportBtn    = document.getElementById("exportBtn");
+const importBtn    = document.getElementById("importBtn");
+const importFile   = document.getElementById("importFile");
+const clearDataBtn = document.getElementById("clearDataBtn");
 
-// ----- 3. SHOW THE SIGN LIST ON THE PAGE -----
+// ----- 3. SHOW THE SIGN LIST (with sample count + Record button) -----
 function renderSignList() {
-  signList.innerHTML = "";               // clear old list
+  signList.innerHTML = "";                 // clear old list
   for (const sign of SIGNS) {
+    // How many samples do we have for this sign?
+    const count = samples[sign.en] ? samples[sign.en].length : 0;
+    const doneClass = count >= SAMPLES_PER_SIGN ? "done" : "";
+
     const li = document.createElement("li");
-    li.innerHTML = `<span>${sign.emoji} ${sign.en}</span>
-                    <span class="urdu">${sign.ur}</span>`;
+    li.innerHTML = `
+      <span>${sign.emoji} ${sign.en} <span class="urdu">${sign.ur}</span></span>
+      <span class="count ${doneClass}">${count}</span>
+      <button class="btn-small">Record</button>`;
+
+    // When this sign's Record button is clicked, start recording it
+    li.querySelector("button").addEventListener("click", () => startRecording(sign.en));
     signList.appendChild(li);
   }
 }
@@ -134,6 +151,7 @@ function drawHand(points) {
 }
 
 // Runs every frame: find the hand, then draw it
+// Runs every frame: find the hand, draw it, record / recognise
 function predictLoop() {
   // Only run when the video has a new frame ready
   if (video.readyState >= 2 && video.currentTime !== lastVideoTime) {
@@ -149,13 +167,232 @@ function predictLoop() {
     } else {
       latestLandmarks = null;                  // no hand visible
     }
+
+    handleRecording(latestLandmarks);  // saves a sample if we're recording
+    showPrediction(latestLandmarks);   // runs k-NN and shows the result
   }
   requestAnimationFrame(predictLoop);          // ask for the next frame
 }
 
-// ----- 6. RUN ON PAGE LOAD -----
+// ----- 7. NORMALISATION -----
+// Turn 21 points into 63 numbers that don't depend on where the hand
+// is on screen or how big it is. We do NOT remove rotation, so
+// thumbs up and thumbs down stay different.
+function normaliseLandmarks(points) {
+  const wrist = points[0];
+  const middleBase = points[9];   // middle finger MCP (knuckle)
+
+  // Hand size = distance from wrist to middle knuckle
+  const size = Math.hypot(
+    middleBase.x - wrist.x,
+    middleBase.y - wrist.y,
+    middleBase.z - wrist.z
+  ) || 1;                          // "|| 1" avoids dividing by zero
+
+  const out = [];
+  for (const p of points) {
+    out.push((p.x - wrist.x) / size);   // 1. move wrist to (0,0,0)
+    out.push((p.y - wrist.y) / size);   // 2. divide by hand size
+    out.push((p.z - wrist.z) / size);
+  }
+  return out;                           // 63 numbers
+}
+
+// ----- 8. TRAINING DATA (record / save / load) -----
+const SAMPLES_PER_SIGN = 30;
+const STORAGE_KEY = "ishara_samples";
+let samples = {};          // e.g. { "Hello": [ [63 numbers], [63 numbers], ... ] }
+let recordingSign = null;  // which sign we are recording right now (or null)
+let lastRecordTime = 0;
+
+function saveSamples() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(samples));
+}
+
+// Load from localStorage. If nothing is there, try assets/signs.json
+async function loadSamples() {
+  const saved = localStorage.getItem(STORAGE_KEY);
+  if (saved) {
+    samples = JSON.parse(saved);
+    return;
+  }
+  try {
+    const res = await fetch("assets/signs.json");
+    if (res.ok) {
+      samples = await res.json();
+      saveSamples();
+      console.log("Loaded samples from assets/signs.json");
+    }
+  } catch (err) {
+    console.log("No assets/signs.json yet");
+  }
+}
+
+// Called when a Record button is clicked
+function startRecording(signName) {
+  if (recordingSign) return;                  // already recording, ignore
+  recordStatus.textContent = `Get ready: ${signName}...`;
+  // Wait 1 second so you can get your hand in position
+  setTimeout(() => {
+    samples[signName] = [];                   // start fresh for this sign
+    recordingSign = signName;
+  }, 1000);
+}
+
+// Called every frame: saves one sample every 100 ms while recording
+function handleRecording(points) {
+  if (!recordingSign || !points) return;      // not recording, or no hand
+
+  const now = performance.now();
+  if (now - lastRecordTime < 100) return;     // too soon, wait
+  lastRecordTime = now;
+
+  samples[recordingSign].push(normaliseLandmarks(points));
+  const n = samples[recordingSign].length;
+  recordStatus.textContent = `Recording ${recordingSign}: ${n}/${SAMPLES_PER_SIGN}`;
+
+  if (n >= SAMPLES_PER_SIGN) {
+    recordStatus.textContent = `Saved ${recordingSign} ✔`;
+    recordingSign = null;
+    saveSamples();
+    renderSignList();                         // update the counts
+  }
+}
+
+// ----- 9. k-NN RECOGNITION -----
+const K = 5;               // look at the 5 closest samples
+const MAX_DISTANCE = 2.0;  // if even the closest sample is further than this → unknown (tune this!)
+let currentSign = null;    // used in Phase 4
+let currentConfidence = 0; // used in Phase 4
+
+// Straight-line distance between two lists of 63 numbers
+function distance(a, b) {
+  let sum = 0;
+  for (let i = 0; i < a.length; i++) {
+    const d = a[i] - b[i];
+    sum += d * d;
+  }
+  return Math.sqrt(sum);
+}
+
+// Returns { sign, confidence, distance } or null if no samples
+function classify(points) {
+  const input = normaliseLandmarks(points);
+
+  // 1. Measure distance to EVERY saved sample
+  const all = [];
+  for (const signName in samples) {
+    for (const sample of samples[signName]) {
+      all.push({ sign: signName, dist: distance(input, sample) });
+    }
+  }
+  if (all.length === 0) return null;
+
+  // 2. Sort closest first, keep the top K
+  all.sort((a, b) => a.dist - b.dist);
+  const nearest = all.slice(0, K);
+
+  // 3. Count votes
+  const votes = {};
+  for (const n of nearest) {
+    votes[n.sign] = (votes[n.sign] || 0) + 1;
+  }
+
+  // 4. The sign with the most votes wins
+  let bestSign = null;
+  let bestVotes = 0;
+  for (const signName in votes) {
+    if (votes[signName] > bestVotes) {
+      bestSign = signName;
+      bestVotes = votes[signName];
+    }
+  }
+
+  return {
+    sign: bestSign,
+    confidence: bestVotes / nearest.length,   // e.g. 4/5 = 0.8
+    distance: nearest[0].dist
+  };
+}
+
+// Show the result in the "Detected sign" card
+function showPrediction(points) {
+  currentSign = null;
+  currentConfidence = 0;
+
+  if (!points) {
+    predictionEl.textContent = "-";
+    confidenceEl.textContent = "No hand";
+    return;
+  }
+  if (recordingSign) {
+    predictionEl.textContent = "⏺";
+    confidenceEl.textContent = "Recording...";
+    return;
+  }
+
+  const result = classify(points);
+  if (!result) {
+    predictionEl.textContent = "-";
+    confidenceEl.textContent = "Record some signs first";
+    return;
+  }
+  if (result.distance > MAX_DISTANCE) {
+    predictionEl.textContent = "?";
+    confidenceEl.textContent = `Unknown sign (distance ${result.distance.toFixed(2)})`;
+    return;
+  }
+
+  currentSign = result.sign;
+  currentConfidence = result.confidence;
+
+  const info = SIGNS.find((s) => s.en === result.sign);
+  const emoji = info ? info.emoji : "";
+  const urdu = info ? info.ur : "";
+  predictionEl.innerHTML = `${emoji} ${result.sign} <span class="urdu">${urdu}</span>`;
+  confidenceEl.textContent =
+    `Confidence: ${Math.round(result.confidence * 100)}% (distance ${result.distance.toFixed(2)})`;
+}
+
+// ----- 10. EXPORT / IMPORT / CLEAR -----
+// Export: download samples as signs.json (then move it into assets/)
+exportBtn.addEventListener("click", () => {
+  const blob = new Blob([JSON.stringify(samples)], { type: "application/json" });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = "signs.json";
+  link.click();
+});
+
+// Import: the button opens the hidden file picker
+importBtn.addEventListener("click", () => importFile.click());
+
+importFile.addEventListener("change", async () => {
+  const file = importFile.files[0];
+  if (!file) return;
+  try {
+    samples = JSON.parse(await file.text());
+    saveSamples();
+    renderSignList();
+    recordStatus.textContent = "Imported ✔";
+  } catch (err) {
+    recordStatus.textContent = "That file is not valid JSON";
+  }
+  importFile.value = "";   // so the same file can be picked again
+});
+
+// Clear: delete all samples (asks first)
+clearDataBtn.addEventListener("click", () => {
+  if (!confirm("Delete ALL recorded samples?")) return;
+  samples = {};
+  saveSamples();
+  renderSignList();
+  recordStatus.textContent = "All samples deleted";
+});
+
 // ----- 6. RUN ON PAGE LOAD -----
 async function main() {
+  await loadSamples();     // NEW: load saved samples first
   renderSignList();
   await startCamera();
   try {

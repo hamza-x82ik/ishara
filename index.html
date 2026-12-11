@@ -45,10 +45,19 @@
         <div id="sentenceUr" class="sentence urdu">...</div>
       </div>
 
-      <div class="card">
-        <h2>Signs</h2>
+            <div class="card">
+        <h2>Signs (training)</h2>
+        <p id="recordStatus" class="muted">Click Record, then hold the sign steady for 3 seconds.</p>
         <!-- Filled in by app.js from the SIGNS array -->
         <ul id="signList" class="sign-list"></ul>
+
+        <div class="btn-row">
+          <button id="exportBtn" class="btn">⬇ Export JSON</button>
+          <button id="importBtn" class="btn">⬆ Import JSON</button>
+          <button id="clearDataBtn" class="btn btn-danger">🗑 Clear data</button>
+          <!-- Hidden file picker, opened by the Import button -->
+          <input type="file" id="importFile" accept=".json" hidden>
+        </div>
       </div>
 
     </aside>

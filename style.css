@@ -106,3 +106,42 @@ body {
   align-items: center;
 }
 .sign-list .urdu { font-size: 14px; color: #2bd4a4; }
+/* ===== Buttons ===== */
+.btn {
+  background: #2bd4a4;
+  color: #0f1115;
+  border: none;
+  border-radius: 8px;
+  padding: 10px 14px;
+  font-size: 15px;
+  font-weight: bold;
+  cursor: pointer;
+}
+.btn:hover { filter: brightness(1.15); }
+.btn-danger { background: #e5534b; color: #fff; }
+
+.btn-small {
+  background: #2a2f3a;
+  color: #f1f1f1;
+  border: 1px solid #2bd4a4;
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.btn-small:hover { background: #2bd4a4; color: #0f1115; }
+
+.btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+
+/* Sample count bubble next to each sign */
+.count {
+  background: #2a2f3a;
+  border-radius: 10px;
+  padding: 2px 8px;
+  font-size: 12px;
+  margin-left: auto;
+  margin-right: 8px;
+}
+.count.done { background: #2bd4a4; color: #0f1115; }
+
+#recordStatus { margin-bottom: 8px; }
