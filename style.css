@@ -1,0 +1,108 @@
+/* ===== Basic reset + dark theme ===== */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: #0f1115;
+  color: #f1f1f1;
+  font-family: Arial, Helvetica, sans-serif;
+  min-height: 100vh;
+}
+
+/* Any element with class "urdu" uses the Nastaliq font, right-to-left */
+.urdu {
+  font-family: 'Noto Nastaliq Urdu', serif;
+  direction: rtl;
+  line-height: 2;   /* Nastaliq needs extra line height */
+}
+
+/* ===== Header ===== */
+.header {
+  padding: 16px 24px;
+  background: #171a21;
+  border-bottom: 2px solid #2bd4a4;
+}
+.header h1 { font-size: 28px; }
+.header h1 .urdu { color: #2bd4a4; margin-left: 10px; }
+.tagline { color: #a0a6b0; font-size: 14px; }
+
+/* ===== Main layout: camera left, panel right ===== */
+.main {
+  display: flex;
+  gap: 20px;
+  padding: 20px;
+  flex-wrap: wrap;           /* stacks on small screens */
+}
+
+/* ===== Camera box ===== */
+.camera-box {
+  position: relative;        /* lets the canvas sit on top of the video */
+  width: 640px;
+  max-width: 100%;
+  aspect-ratio: 4 / 3;
+  background: #000;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 2px solid #2a2f3a;
+}
+
+#video, #overlay {
+  position: absolute;
+  top: 0; left: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scaleX(-1);     /* mirror, like a selfie camera */
+}
+
+.cam-status {
+  position: absolute;
+  bottom: 10px; left: 10px;
+  background: rgba(0,0,0,0.6);
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+/* ===== Side panel ===== */
+.side-panel {
+  flex: 1;
+  min-width: 300px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.card {
+  background: #171a21;
+  border: 1px solid #2a2f3a;
+  border-radius: 12px;
+  padding: 16px;
+}
+.card h2 {
+  font-size: 14px;
+  text-transform: uppercase;
+  color: #a0a6b0;
+  margin-bottom: 8px;
+}
+
+.prediction { font-size: 40px; font-weight: bold; color: #2bd4a4; }
+.sentence   { font-size: 22px; min-height: 32px; }
+.muted      { color: #a0a6b0; font-size: 14px; }
+
+/* Sign list: emoji + English + Urdu */
+.sign-list {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+.sign-list li {
+  background: #0f1115;
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.sign-list .urdu { font-size: 14px; color: #2bd4a4; }
