@@ -145,3 +145,30 @@ body {
 .count.done { background: #2bd4a4; color: #0f1115; }
 
 #recordStatus { margin-bottom: 8px; }
+/* ===== Hold-to-confirm bar ===== */
+.hold-bar {
+  height: 10px;
+  background: #2a2f3a;
+  border-radius: 5px;
+  margin-top: 10px;
+  overflow: hidden;
+}
+.hold-fill {
+  height: 100%;
+  width: 0%;
+  background: #2bd4a4;
+}
+
+/* ===== Sentence + controls ===== */
+.sentence { font-size: 26px; font-weight: bold; }
+.btn-grey { background: #2a2f3a; color: #f1f1f1; border: 1px solid #3a4150; }
+
+.select {
+  background: #2a2f3a;
+  color: #f1f1f1;
+  border: 1px solid #3a4150;
+  border-radius: 8px;
+  padding: 10px;
+  font-size: 15px;
+}
+#voiceInfo { margin-top: 8px; font-size: 12px; }

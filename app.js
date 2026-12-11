@@ -179,6 +179,7 @@ function predictLoop() {
 
     handleRecording(latestLandmarks);  // saves a sample if we're recording
     showPrediction(latestLandmarks);   // runs k-NN and shows the result
+        updateHold();                      // hold-to-confirm → add to sentence
   }
   requestAnimationFrame(predictLoop);          // ask for the next frame
 }
@@ -399,6 +400,130 @@ clearDataBtn.addEventListener("click", () => {
   saveSamples();
   renderSignList();
   recordStatus.textContent = "All samples deleted";
+});
+
+// ----- 12. HOLD-TO-CONFIRM + SENTENCE -----
+const holdFill         = document.getElementById("holdFill");
+const sentenceEnEl     = document.getElementById("sentenceEn");
+const sentenceUrEl     = document.getElementById("sentenceUr");
+const speakBtn         = document.getElementById("speakBtn");
+const undoBtn          = document.getElementById("undoBtn");
+const clearSentenceBtn = document.getElementById("clearSentenceBtn");
+const voiceSelect      = document.getElementById("voiceSelect");
+const voiceInfo        = document.getElementById("voiceInfo");
+
+const HOLD_TIME = 1000;       // hold a sign for 1 second...
+const MIN_CONFIDENCE = 0.8;   // ...at 80% confidence or more
+
+let holdSign = null;          // the sign we are currently timing
+let holdStart = 0;            // when we started timing it
+let lockedSign = null;        // the sign just added (so it isn't added again and again)
+let sentence = [];            // list of English sign names, e.g. ["Water", "Help"]
+
+// Find the full sign info (Urdu, Hindi, emoji) from its English name
+function getSign(name) {
+  return SIGNS.find((s) => s.en === name);
+}
+
+// Called every frame from predictLoop
+function updateHold() {
+  // 1. If you showed a different sign, or removed your hand, unlock
+  if (currentSign && currentSign !== lockedSign) lockedSign = null;
+  if (!latestLandmarks) lockedSign = null;
+
+  // 2. No sign, not confident enough, or just added → empty bar
+  if (!currentSign || currentConfidence < MIN_CONFIDENCE || lockedSign) {
+    holdSign = null;
+    holdFill.style.width = "0%";
+    return;
+  }
+
+  // 3. A new sign appeared → start the timer
+  if (currentSign !== holdSign) {
+    holdSign = currentSign;
+    holdStart = performance.now();
+  }
+
+  // 4. Fill the bar (0% → 100% over HOLD_TIME)
+  const progress = Math.min((performance.now() - holdStart) / HOLD_TIME, 1);
+  holdFill.style.width = progress * 100 + "%";
+
+  // 5. Held long enough → add it to the sentence and lock it
+  if (progress >= 1) {
+    sentence.push(currentSign);
+    lockedSign = currentSign;
+    holdSign = null;
+    renderSentence();
+  }
+}
+
+// Show the sentence in English and Urdu
+function renderSentence() {
+  if (sentence.length === 0) {
+    sentenceEnEl.textContent = "...";
+    sentenceUrEl.textContent = "...";
+    return;
+  }
+  sentenceEnEl.textContent = sentence.join(" ");
+  sentenceUrEl.textContent = sentence.map((w) => getSign(w).ur).join(" ");
+}
+
+// Undo: remove the last word
+undoBtn.addEventListener("click", () => {
+  sentence.pop();
+  renderSentence();
+});
+
+// Clear: remove all words
+clearSentenceBtn.addEventListener("click", () => {
+  sentence = [];
+  renderSentence();
+});
+
+// ----- 13. SPEECH OUTPUT (Web Speech API) -----
+let voices = [];
+
+// Find a Hindi voice (used to speak Urdu)
+function findHindiVoice() {
+  return voices.find((v) => v.lang.toLowerCase().startsWith("hi"));
+}
+
+// Chrome loads voices a little late, so we listen for them
+function loadVoices() {
+  voices = speechSynthesis.getVoices();
+  const hi = findHindiVoice();
+  voiceInfo.textContent = hi
+    ? `Urdu is spoken with the Hindi voice: ${hi.name}`
+    : "No Hindi voice found. Urdu will use the default voice.";
+}
+speechSynthesis.onvoiceschanged = loadVoices;
+loadVoices();
+
+// Speak some text. lang = "ur" (Hindi voice) or "en" (English voice)
+function speak(text, lang) {
+  speechSynthesis.cancel();                       // stop anything already talking
+  const utter = new SpeechSynthesisUtterance(text);
+  if (lang === "ur") {
+    utter.lang = "hi-IN";
+    const hi = findHindiVoice();
+    if (hi) utter.voice = hi;
+  } else {
+    utter.lang = "en-US";
+    const en = voices.find((v) => v.lang.startsWith("en"));
+    if (en) utter.voice = en;
+  }
+  utter.rate = 0.9;                               // a little slower = clearer
+  speechSynthesis.speak(utter);
+}
+
+// Speak button: Urdu mode speaks the Hindi-script words, English mode the English words
+speakBtn.addEventListener("click", () => {
+  if (sentence.length === 0) return;
+  if (voiceSelect.value === "ur") {
+    speak(sentence.map((w) => getSign(w).hi).join(" "), "ur");
+  } else {
+    speak(sentence.join(" "), "en");
+  }
 });
 
 // ----- 11. RUN ON PAGE LOAD -----

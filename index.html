@@ -33,19 +33,35 @@
     <!-- ===== RIGHT: SIDE PANEL ===== -->
     <aside class="side-panel">
 
+      <!-- Detected sign + hold bar -->
       <div class="card">
         <h2>Detected sign</h2>
         <div id="prediction" class="prediction">-</div>
         <div id="confidence" class="muted">Confidence: -</div>
+        <!-- Fills up while you hold a sign -->
+        <div class="hold-bar"><div id="holdFill" class="hold-fill"></div></div>
       </div>
 
+      <!-- Sentence + Speak / Undo / Clear -->
       <div class="card">
         <h2>Sentence</h2>
         <div id="sentenceEn" class="sentence">...</div>
         <div id="sentenceUr" class="sentence urdu">...</div>
+
+        <div class="btn-row">
+          <button id="speakBtn" class="btn">🔊 Speak</button>
+          <button id="undoBtn" class="btn btn-grey">↩ Undo</button>
+          <button id="clearSentenceBtn" class="btn btn-grey">✖ Clear</button>
+          <select id="voiceSelect" class="select">
+            <option value="ur">Urdu (Hindi voice)</option>
+            <option value="en">English</option>
+          </select>
+        </div>
+        <p id="voiceInfo" class="muted"></p>
       </div>
 
-            <div class="card">
+      <!-- Training: record signs, export / import -->
+      <div class="card">
         <h2>Signs (training)</h2>
         <p id="recordStatus" class="muted">Click Record, then hold the sign steady for 3 seconds.</p>
         <!-- Filled in by app.js from the SIGNS array -->
